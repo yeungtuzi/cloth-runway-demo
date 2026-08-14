@@ -1,18 +1,16 @@
 // ============================================================================
-// 程序化模特（人台）：简化人体 + 行走循环 + 披风锚点 + 布料碰撞体
+// 程序化人体模特：曲线身材(Lathe) + 五官面部 + 头发 + 行走循环
 // 局部坐标：脚底 y=0，面朝 +Z。
 // ============================================================================
 import * as THREE from 'three';
 import { WALK } from './config.js';
 
 export class Mannequin {
-  constructor(material, accent) {
-    this.material = material;
-    this.accent = accent;
+  constructor(mats) {
+    this.mats = mats;   // { skin, hair, eyeWhite, eyeDark, brow, lip, accent }
     this.group = new THREE.Group();
     this.body = new THREE.Group();
     this.group.add(this.body);
-
     this.joints = {};
     this._build();
   }
@@ -24,60 +22,96 @@ export class Mannequin {
     return m;
   }
 
-  _limb(r, len, mat) {
-    // 沿 -Y 的圆柱/胶囊肢体
-    return this._mesh(new THREE.CapsuleGeometry(r, len, 6, 12), mat);
+  _limb(rTop, rBot, len, mat) {
+    const m = this._mesh(new THREE.CylinderGeometry(rTop, rBot, len, 16), mat);
+    m.position.y = -len / 2;
+    return m;
   }
 
   _build() {
-    const M = this.material, A = this.accent;
+    const M = this.mats;
 
-    // 骨盆
-    const pelvis = this._mesh(new THREE.BoxGeometry(0.28, 0.12, 0.18), M);
-    pelvis.position.y = 0.95;
-    this.body.add(pelvis);
-
-    // 躯干
-    const torso = this._mesh(new THREE.BoxGeometry(0.34, 0.42, 0.22), M);
-    torso.position.y = 1.20;
+    // ---------- 躯干（曲线身材：胸-腰-髋） ----------
+    const profile = [
+      new THREE.Vector2(0.155, 0.88), // 髋
+      new THREE.Vector2(0.145, 0.96),
+      new THREE.Vector2(0.116, 1.03), // 细腰
+      new THREE.Vector2(0.135, 1.15),
+      new THREE.Vector2(0.140, 1.22), // 下胸
+      new THREE.Vector2(0.158, 1.29), // 胸
+      new THREE.Vector2(0.150, 1.34),
+      new THREE.Vector2(0.132, 1.40), // 胸口上
+      new THREE.Vector2(0.150, 1.44), // 肩
+      new THREE.Vector2(0.055, 1.47), // 颈基
+    ];
+    const torso = this._mesh(new THREE.LatheGeometry(profile, 28), M.skin);
     this.body.add(torso);
-    // 肩
-    const chest = this._mesh(new THREE.BoxGeometry(0.40, 0.10, 0.24), M);
-    chest.position.y = 1.39;
-    this.body.add(chest);
-    // 颈 + 头
-    const neck = this._mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.09, 12), M);
-    neck.position.y = 1.46;
+
+    // ---------- 颈 + 头 + 五官 + 头发 ----------
+    const neck = this._mesh(new THREE.CylinderGeometry(0.042, 0.05, 0.09, 12), M.skin);
+    neck.position.y = 1.475;
     this.body.add(neck);
-    const head = this._mesh(new THREE.SphereGeometry(0.11, 24, 18), M);
-    head.position.y = 1.565;
+
+    const head = new THREE.Group();
+    head.position.set(0, 1.565, 0);
     this.body.add(head);
 
-    // 腿
+    const skull = this._mesh(new THREE.SphereGeometry(0.105, 28, 22), M.skin);
+    skull.scale.set(0.94, 1.05, 1.0);
+    head.add(skull);
+
+    // 眼睛（眼白 + 瞳孔）
+    for (const sx of [-0.038, 0.038]) {
+      const eye = this._mesh(new THREE.SphereGeometry(0.019, 16, 14), M.eyeWhite);
+      eye.position.set(sx, 0.015, 0.093);
+      head.add(eye);
+      const pupil = this._mesh(new THREE.SphereGeometry(0.009, 12, 10), M.eyeDark);
+      pupil.position.set(sx, 0.015, 0.111);
+      head.add(pupil);
+      const brow = this._mesh(new THREE.BoxGeometry(0.046, 0.007, 0.008), M.brow);
+      brow.position.set(sx, 0.040, 0.092);
+      brow.rotation.z = sx < 0 ? 0.08 : -0.08;
+      head.add(brow);
+    }
+    // 鼻子
+    const nose = this._mesh(new THREE.SphereGeometry(0.012, 12, 10), M.skin);
+    nose.position.set(0, -0.008, 0.112);
+    head.add(nose);
+    // 嘴唇
+    const lip = this._mesh(new THREE.SphereGeometry(0.022, 16, 12), M.lip);
+    lip.position.set(0, -0.048, 0.098);
+    lip.scale.set(1.0, 0.5, 0.55);
+    head.add(lip);
+
+    // 头发（后包式波波头）
+    const hair = this._mesh(new THREE.SphereGeometry(0.114, 28, 20), M.hair);
+    hair.position.set(0, 0.012, -0.030);
+    hair.scale.set(1.02, 1.08, 1.06);
+    head.add(hair);
+
+    // ---------- 腿（大腿/小腿/脚，带锥度） ----------
     this._leg(-0.075, 'left');
     this._leg(0.075, 'right');
-    // 手臂
-    this._arm(-0.22, 'left');
-    this._arm(0.22, 'right');
+    // ---------- 手臂 ----------
+    this._arm(-0.20, 'left');
+    this._arm(0.20, 'right');
   }
 
   _leg(x, side) {
-    const M = this.material, A = this.accent;
+    const M = this.mats;
     const hip = new THREE.Group();
     hip.position.set(x, 0.95, 0);
     this.body.add(hip);
-    const thigh = this._limb(0.055, 0.34, M);
-    thigh.position.y = -0.19;
+    const thigh = this._limb(0.058, 0.042, 0.40, M.skin);
     hip.add(thigh);
 
     const knee = new THREE.Group();
     knee.position.y = -0.40;
     hip.add(knee);
-    const shin = this._limb(0.04, 0.34, M);
-    shin.position.y = -0.19;
+    const shin = this._limb(0.040, 0.030, 0.38, M.skin);
     knee.add(shin);
-    const foot = this._mesh(new THREE.BoxGeometry(0.07, 0.05, 0.16), A);
-    foot.position.set(0, -0.385, 0.05);
+    const foot = this._mesh(new THREE.BoxGeometry(0.068, 0.05, 0.16), M.accent);
+    foot.position.set(0, -0.395, 0.05);
     knee.add(foot);
 
     this.joints[side + 'Hip'] = hip;
@@ -85,28 +119,25 @@ export class Mannequin {
   }
 
   _arm(x, side) {
-    const M = this.material;
+    const M = this.mats;
     const shoulder = new THREE.Group();
-    shoulder.position.set(x, 1.36, 0);
+    shoulder.position.set(x, 1.40, 0);
     this.body.add(shoulder);
-    const upper = this._limb(0.04, 0.26, M);
-    upper.position.y = -0.14;
+    const upper = this._limb(0.036, 0.028, 0.26, M.skin);
     shoulder.add(upper);
     const elbow = new THREE.Group();
-    elbow.position.y = -0.28;
+    elbow.position.y = -0.26;
     shoulder.add(elbow);
-    const forearm = this._limb(0.032, 0.24, M);
-    forearm.position.y = -0.13;
+    const forearm = this._limb(0.028, 0.021, 0.24, M.skin);
     elbow.add(forearm);
-    const hand = this._mesh(new THREE.SphereGeometry(0.045, 12, 10), M);
-    hand.position.y = -0.26;
+    const hand = this._mesh(new THREE.SphereGeometry(0.042, 14, 12), M.skin);
+    hand.position.y = -0.25;
     elbow.add(hand);
 
     this.joints[side + 'Shoulder'] = shoulder;
     this.joints[side + 'Elbow'] = elbow;
   }
 
-  // 行走姿态。walkPhase 为步态相位，walking ∈ [0,1] 混合开关。
   setPose(walkPhase, walking) {
     const s = Math.sin(walkPhase);
     const c = Math.cos(walkPhase);
@@ -114,47 +145,66 @@ export class Mannequin {
 
     this.joints.leftHip.rotation.x = s * WALK.legSwing * k;
     this.joints.rightHip.rotation.x = -s * WALK.legSwing * k;
-    this.joints.leftKnee.rotation.x = Math.max(0, -s) * 1.1 * k;
-    this.joints.rightKnee.rotation.x = Math.max(0, s) * 1.1 * k;
+    this.joints.leftKnee.rotation.x = Math.max(0, -s) * 1.0 * k;
+    this.joints.rightKnee.rotation.x = Math.max(0, s) * 1.0 * k;
 
     this.joints.leftShoulder.rotation.x = -s * WALK.armSwing * k;
     this.joints.rightShoulder.rotation.x = s * WALK.armSwing * k;
     this.joints.leftElbow.rotation.x = -0.35 * k;
     this.joints.rightElbow.rotation.x = -0.35 * k;
 
-    // 身体起伏与轻微前倾
     this.body.position.y = Math.abs(c) * 0.03 * k;
     this.body.rotation.x = 0.04 * k;
   }
 
-  // 披风锚点：肩线（背后），返回 cols 个世界坐标点
-  getCapeAnchors(cols) {
+  _worldSphere(x, y, z, r) {
     this.group.updateMatrixWorld(true);
-    const m = this.group.matrixWorld;
-    const L = new THREE.Vector3(-0.20, 1.36, -0.12);
-    const R = new THREE.Vector3(0.20, 1.36, -0.12);
+    const p = new THREE.Vector3(x, y, z).applyMatrix4(this.body.matrixWorld);
+    return [p.x, p.y, p.z, r];
+  }
+
+  // 腰部锚点（裙摆顶边）：绕腰一圈的 world 点
+  getWaistAnchors(cols) {
+    this.group.updateMatrixWorld(true);
+    const m = this.body.matrixWorld;
+    const R = 0.140, Y = 1.02;
     const out = [];
     for (let c = 0; c < cols; c++) {
-      const t = cols === 1 ? 0.5 : c / (cols - 1);
-      const p = new THREE.Vector3().lerpVectors(L, R, t).applyMatrix4(m);
+      const a = (c / cols) * Math.PI * 2;
+      const p = new THREE.Vector3(R * Math.cos(a), Y, R * Math.sin(a)).applyMatrix4(m);
       out.push(p);
     }
     return out;
   }
 
-  // 布料碰撞体（世界坐标球体）
-  getColliders() {
+  // 腰部圆心（用于裙摆初始化）
+  getWaistCenter() {
     this.group.updateMatrixWorld(true);
-    const m = this.group.matrixWorld;
-    const locals = [
-      [0, 1.565, 0, 0.12],   // 头
-      [0, 1.30, 0, 0.15],    // 胸
-      [0, 1.06, 0, 0.14],    // 腹
-      [0, 0.95, 0, 0.13],    // 髋
+    return new THREE.Vector3(0, 1.02, 0).applyMatrix4(this.body.matrixWorld);
+  }
+
+  // 裙摆碰撞体：髋 + 大腿 + 膝（跟随腿部摆动）
+  getSkirtColliders() {
+    this.group.updateMatrixWorld(true);
+    const list = [this._worldSphere(0, 0.95, 0, 0.135)];
+    for (const side of ['left', 'right']) {
+      const hip = this.joints[side + 'Hip'];
+      const thigh = new THREE.Vector3(0, -0.17, 0).applyMatrix4(hip.matrixWorld);
+      list.push([thigh.x, thigh.y, thigh.z, 0.082]);
+      const knee = this.joints[side + 'Knee'];
+      const kneeP = new THREE.Vector3(0, -0.01, 0).applyMatrix4(knee.matrixWorld);
+      list.push([kneeP.x, kneeP.y, kneeP.z, 0.060]);
+    }
+    return list;
+  }
+
+  // 上身碰撞体（头/胸/腰，用于披风类布料）
+  getBodyColliders() {
+    this.group.updateMatrixWorld(true);
+    return [
+      this._worldSphere(0, 1.565, 0, 0.12),
+      this._worldSphere(0, 1.30, 0, 0.15),
+      this._worldSphere(0, 1.06, 0, 0.13),
     ];
-    return locals.map(([x, y, z, r]) => {
-      const p = new THREE.Vector3(x, y, z).applyMatrix4(m);
-      return [p.x, p.y, p.z, r];
-    });
   }
 }

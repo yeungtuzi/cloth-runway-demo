@@ -5,6 +5,7 @@
 
 // —— 布料预设：外观(PBR) + 物理(刚度/阻尼/质量/受风) ——
 export const FABRICS = [
+  { id: 'redfloral', zh: '暗花红裙', en: 'Red Damask', color: 0xb02a42, pattern: 'floral', roughness: 0.5, metalness: 0.05, opacity: 1.0, sheen: 0.7, iterations: 4, damping: 0.983, windScale: 0.85, weight: 1.0 },
   { id: 'silk',     zh: '丝绸',   en: 'Silk',     color: 0xd94f8a, roughness: 0.32, metalness: 0.05, opacity: 1.0, sheen: 1.0, iterations: 3, damping: 0.978, windScale: 1.35, weight: 0.8 },
   { id: 'chiffon',  zh: '薄纱',   en: 'Chiffon',  color: 0xd9c6ec, roughness: 0.45, metalness: 0.00, opacity: 0.55, sheen: 0.6, iterations: 2, damping: 0.966, windScale: 1.60, weight: 0.55 },
   { id: 'cotton',   zh: '棉布',   en: 'Cotton',   color: 0x4f7fb8, roughness: 0.85, metalness: 0.00, opacity: 1.0, sheen: 0.2, iterations: 3, damping: 0.982, windScale: 0.90, weight: 1.0 },
@@ -83,18 +84,16 @@ export const LIGHTING = [
   },
 ];
 
-// —— 布料物理与网格 ——
+// —— 布料物理与网格（裙摆：圆筒环绕） ——
 export const CLOTH = {
-  cols: 14,          // 顶边(肩线)方向的粒子数
-  rows: 20,          // 下垂方向的粒子数
-  width: 0.78,       // 顶边宽度 (m)
-  height: 1.10,      // 下垂长度 (m)
+  cols: 32,          // 裙摆圆周粒子数
+  rows: 16,          // 下垂方向粒子数
+  waistRadius: 0.140,// 腰围半径 (m)
+  length: 0.46,      // 裙摆长度（腰 → 裙边）(m)
   gravity: 9.8,
   substeps: 2,
-  bendStiffness: 0.25,
-  airDrag: 0.02,
-  grabRadius: 0.14,  // 鼠标抓取影响半径 (m)
-  blowRadius: 0.5,   // 吹动影响半径 (m)
+  grabRadius: 0.16,  // 鼠标抓取影响半径 (m)
+  blowRadius: 0.55,  // 吹动影响半径 (m)
 };
 
 // —— 走秀循环 ——

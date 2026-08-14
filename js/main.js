@@ -1,5 +1,5 @@
 // ============================================================================
-// 主程序：场景、走秀循环、布料步进、风、鼠标交互、光照切换
+// 主程序：场景、走秀循环、裙摆布料步进、风、鼠标交互、追光、光照切换
 // ============================================================================
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -24,7 +24,7 @@ scene.background = new THREE.Color(0x14171d);
 scene.fog = new THREE.Fog(0x14171d, 18, 80);
 
 const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 200);
-camera.position.set(4.6, 2.4, 7.6);
+camera.position.set(4.0, 2.1, 6.2);
 
 const M = createMaterials(renderer);
 let envIntensity = 0.9;
@@ -51,6 +51,17 @@ scene.add(fill);
 const rim = new THREE.DirectionalLight(0xffffff, 1.0);
 rim.position.set(0, 4, -6);
 scene.add(rim);
+
+// 追光：始终打在模特身上，随模特移动，投射真实阴影
+const followSpot = new THREE.SpotLight(0xfff1dc, 3000, 30, 0.55, 0.65, 0.8);
+followSpot.position.set(0, 8, 3.0);
+followSpot.castShadow = true;
+followSpot.shadow.mapSize.set(2048, 2048);
+followSpot.shadow.camera.near = 1;
+followSpot.shadow.camera.far = 30;
+followSpot.shadow.bias = -0.0004;
+followSpot.shadow.normalBias = 0.02;
+scene.add(followSpot, followSpot.target);
 
 const spotLights = [];
 
@@ -95,25 +106,50 @@ function applyLighting(p) {
   });
 }
 
-// ---------- 场景 / 模特 / 布料 ----------
+// ---------- 场景 / 模特 / 裙摆 ----------
 buildRunway(scene, M);
 
-const mannequin = new Mannequin(M.mannequin, M.accent);
+const mannequin = new Mannequin({
+  skin: M.skin, hair: M.hair, eyeWhite: M.eyeWhite, eyeDark: M.eyeDark,
+  brow: M.brow, lip: M.lip, accent: M.accent,
+});
 mannequin.group.position.y = 0.5;
 scene.add(mannequin.group);
 
-const cloth = new Cloth(CLOTH.rows, CLOTH.cols, CLOTH.width, CLOTH.height);
+// 裙摆布料（圆筒环绕，顶边锚定腰线）
+const circumference = CLOTH.waistRadius * Math.PI * 2;
+const cloth = new Cloth(CLOTH.rows, CLOTH.cols, circumference, CLOTH.length, true);
+cloth.floorY = 0.52;
 scene.add(cloth.mesh);
+
+// 连衣裙上身（贴合曲线，静态）
+const bodiceProfile = [
+  new THREE.Vector2(0.125, 1.00),
+  new THREE.Vector2(0.150, 1.12),
+  new THREE.Vector2(0.155, 1.22),
+  new THREE.Vector2(0.170, 1.29),
+  new THREE.Vector2(0.165, 1.34),
+  new THREE.Vector2(0.145, 1.40),
+];
+const bodice = new THREE.Mesh(new THREE.LatheGeometry(bodiceProfile, 28), new THREE.MeshStandardMaterial());
+bodice.castShadow = true;
+bodice.receiveShadow = true;
+mannequin.body.add(bodice);
+
 let currentFabric = FABRICS[0];
 function applyFabricMaterial() {
   const mat = makeFabric(currentFabric, M);
   mat.envMapIntensity = envIntensity;
   cloth.mesh.material.dispose();
   cloth.mesh.material = mat;
+  bodice.material.dispose();
+  bodice.material = mat.clone();
 }
 applyFabricMaterial();
 
-cloth.setAnchors(mannequin.getCapeAnchors(CLOTH.cols));
+const wc = mannequin.getWaistCenter();
+cloth.initSkirt(wc, wc.y);
+cloth.setAnchors(mannequin.getWaistAnchors(CLOTH.cols));
 cloth.updateMesh();
 
 // ---------- 控制器 ----------
@@ -271,10 +307,13 @@ function animate() {
   walkPhase += st.walking * dt * 10;
   mannequin.setPose(walkPhase, walkingBlend);
 
-  // 布料锚点跟随肩线 + 碰撞体
-  cloth.setAnchors(mannequin.getCapeAnchors(CLOTH.cols));
+  // 追光对准模特
+  followSpot.target.position.set(0, 1.25, mannequin.group.position.z);
+
+  // 裙摆锚点 + 碰撞体
+  cloth.setAnchors(mannequin.getWaistAnchors(CLOTH.cols));
   cloth.clearColliders();
-  mannequin.getColliders().forEach(([x, y, z, r]) => cloth.addCollider(x, y, z, r));
+  mannequin.getSkirtColliders().forEach(([x, y, z, r]) => cloth.addCollider(x, y, z, r));
 
   // 风
   time += dt;
@@ -288,8 +327,7 @@ function animate() {
   const h = dt / sub;
   for (let s = 0; s < sub; s++) {
     cloth.step(h, {
-      time,
-      windX, windZ,
+      time, windX, windZ,
       windScale: currentFabric.windScale,
       gravity: CLOTH.gravity,
       damping: currentFabric.damping,
@@ -301,7 +339,6 @@ function animate() {
   controls.update();
   renderer.render(scene, camera);
 
-  // 状态
   fpsAcc += dt; fpsN++;
   if (fpsAcc >= 0.5) { fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; }
   ui.setStatus({
@@ -322,17 +359,13 @@ function animate() {
 // ---------- 公共 API ----------
 window.clothDemo = {
   setFabric, setLighting, setMode, setPlaying: (b) => (playing = !!b),
-  setWind: (strength, gust, azimuth) => {
-    windStrength = strength; windGust = gust; windAzimuth = azimuth;
-    syncWindLabels();
-  },
+  setWind: (strength, gust, azimuth) => { windStrength = strength; windGust = gust; windAzimuth = azimuth; syncWindLabels(); },
   applyWindPreset,
   toggleShadow: (b) => { renderer.shadowMap.enabled = b; ui.els.shadowToggle.checked = b; },
   getState: () => ({ playing, mode, windStrength, windGust, windAzimuth, fabric: currentFabric.id, lighting: currentLighting.id, fps }),
   _scene: scene, _cloth: cloth, _mannequin: mannequin,
 };
 
-// 初始应用
 setLighting('studio');
 syncWindLabels();
 animate();
