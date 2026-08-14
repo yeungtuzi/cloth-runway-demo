@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>T台走秀 · 布料物理 3D 交互仿真</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./js/vendor/three/three.module.js",
+      "three/addons/": "./js/vendor/three/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="viewport"></canvas>
+
+    <header id="titlebar">
+      <h1>T台走秀 · 布料物理交互仿真</h1>
+      <span class="sub">Runway Cloth Simulation — Verlet 布料 / 风 / 光影</span>
+    </header>
+
+    <aside id="controls" class="panel">
+      <section>
+        <h2>布料 <span class="en">Fabric</span></h2>
+        <div id="fabric-btns" class="grid"></div>
+      </section>
+
+      <section>
+        <h2>风力 <span class="en">Wind</span></h2>
+        <div id="wind-presets" class="grid"></div>
+        <label class="slider">强度 <span id="wind-strength-v"></span>
+          <input id="wind-strength" type="range" min="0" max="3" step="0.05" value="0.5" />
+        </label>
+        <label class="slider">阵风 <span id="wind-gust-v"></span>
+          <input id="wind-gust" type="range" min="0" max="1" step="0.02" value="0.2" />
+        </label>
+        <label class="slider">风向 <span id="wind-azimuth-v"></span>
+          <input id="wind-azimuth" type="range" min="0" max="360" step="5" value="40" />
+        </label>
+      </section>
+
+      <section>
+        <h2>光照 <span class="en">Lighting</span></h2>
+        <div id="lighting-btns" class="grid"></div>
+        <label class="check"><input id="shadow-toggle" type="checkbox" checked /> 阴影 Shadows</label>
+        <label class="slider">曝光 <span id="exposure-v"></span>
+          <input id="exposure" type="range" min="0.5" max="1.8" step="0.02" value="1.05" />
+        </label>
+      </section>
+
+      <section>
+        <h2>鼠标交互 <span class="en">Mouse</span></h2>
+        <div id="interact-btns" class="grid">
+          <button class="btn active" data-mode="drag">✋ 拖拽布料</button>
+          <button class="btn" data-mode="blow">💨 吹动布料</button>
+        </div>
+        <p class="tip">拖拽模式：按住布料拖动；吹动模式：移动鼠标即扰动。</p>
+      </section>
+    </aside>
+
+    <aside id="status" class="panel">
+      <h2>状态 <span class="en">Status</span></h2>
+      <div class="stat-row"><label>帧率 FPS</label><span id="stat-fps">—</span></div>
+      <div class="stat-row"><label>当前布料</label><span id="stat-fabric">丝绸 Silk</span></div>
+      <div class="stat-row"><label>风力强度</label><span id="stat-wind">0.50</span></div>
+      <div class="stat-row"><label>当前光照</label><span id="stat-light">工作室 Studio</span></div>
+      <div class="stat-row"><label>粒子数</label><span id="stat-particles">—</span></div>
+    </aside>
+
+    <footer id="hint">
+      <span>🖱 左键拖拽旋转视角</span>
+      <span>🔍 滚轮缩放</span>
+      <span>✋ 拖拽 / 💨 吹动布料</span>
+      <span>⏯ 空格键：暂停/继续走秀</span>
+    </footer>
+
+    <div id="loading"><div class="spinner"></div><div>正在搭建舞台与布料…</div></div>
+  </div>
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
