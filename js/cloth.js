@@ -174,6 +174,20 @@ export class Cloth {
     }
   }
 
+  // 设置底边锚点（世界坐标，cols 个点），用于裙身（上下边缘皆固定）
+  setBottomAnchors(points) {
+    const r = this.rows - 1;
+    for (let c = 0; c < this.cols; c++) {
+      const i = this.idx(r, c);
+      this.pinned[i] = 1;
+      this.invMass[i] = 0;
+      const p = points[c];
+      this.anchor[i * 3] = p.x;
+      this.anchor[i * 3 + 1] = p.y;
+      this.anchor[i * 3 + 2] = p.z;
+    }
+  }
+
   addCollider(cx, cy, cz, r) { this.colliders.push([cx, cy, cz, r]); }
   addCapsule(x1, y1, z1, x2, y2, z2, r) { this.capsules.push([x1, y1, z1, x2, y2, z2, r]); }
   clearColliders() { this.colliders.length = 0; this.capsules.length = 0; }

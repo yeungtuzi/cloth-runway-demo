@@ -163,24 +163,33 @@ export class Mannequin {
     return [p.x, p.y, p.z, r];
   }
 
-  // 腰部锚点（裙摆顶边）：绕腰一圈的 world 点
-  getWaistAnchors(cols) {
+  // 通用：绕身体一圈的 world 点（高度 Y、半径 R）
+  _circleAnchors(cols, R, Y) {
     this.group.updateMatrixWorld(true);
     const m = this.body.matrixWorld;
-    const R = 0.140, Y = 1.02;
     const out = [];
     for (let c = 0; c < cols; c++) {
       const a = (c / cols) * Math.PI * 2;
-      const p = new THREE.Vector3(R * Math.cos(a), Y, R * Math.sin(a)).applyMatrix4(m);
-      out.push(p);
+      out.push(new THREE.Vector3(R * Math.cos(a), Y, R * Math.sin(a)).applyMatrix4(m));
     }
     return out;
   }
 
-  // 腰部圆心（用于裙摆初始化）
+  // 裙摆顶边（腰）
+  getWaistAnchors(cols) { return this._circleAnchors(cols, 0.140, 1.02); }
+  // 裙身底边（腰，略紧）
+  getBodiceWaistAnchors(cols) { return this._circleAnchors(cols, 0.125, 1.00); }
+  // 裙身顶边（胸）
+  getChestAnchors(cols) { return this._circleAnchors(cols, 0.165, 1.38); }
+
+  // 圆心（用于布料初始化）
   getWaistCenter() {
     this.group.updateMatrixWorld(true);
     return new THREE.Vector3(0, 1.02, 0).applyMatrix4(this.body.matrixWorld);
+  }
+  getChestCenter() {
+    this.group.updateMatrixWorld(true);
+    return new THREE.Vector3(0, 1.38, 0).applyMatrix4(this.body.matrixWorld);
   }
 
   // 胶囊体（线段端点均在世界坐标）
@@ -208,13 +217,28 @@ export class Mannequin {
     return list;
   }
 
-  // 上身碰撞体（头/胸/腰，用于披风类布料）
-  getBodyColliders() {
+  // 上身碰撞体（胸/腰，用于裙身布料贴合）
+  getTorsoColliders() {
     this.group.updateMatrixWorld(true);
     return [
-      this._worldSphere(0, 1.565, 0, 0.12),
-      this._worldSphere(0, 1.30, 0, 0.15),
-      this._worldSphere(0, 1.06, 0, 0.13),
+      this._capsule(0, 1.38, 0, 0, 1.20, 0, 0.160),  // 上胸（覆盖胸部）
+      this._capsule(0, 1.20, 0, 0, 1.00, 0, 0.128),  // 腰腹
     ];
+  }
+
+  // 手臂碰撞体（上臂 + 前臂，跟随摆动，用于裙身/裙摆与手臂碰撞）
+  getArmColliders() {
+    this.group.updateMatrixWorld(true);
+    const list = [];
+    for (const side of ['left', 'right']) {
+      const sh = this.joints[side + 'Shoulder'];
+      const el = this.joints[side + 'Elbow'];
+      const shP = new THREE.Vector3(0, 0, 0).applyMatrix4(sh.matrixWorld);
+      const elP = new THREE.Vector3(0, 0, 0).applyMatrix4(el.matrixWorld);
+      const wrist = new THREE.Vector3(0, -0.24, 0).applyMatrix4(el.matrixWorld);
+      list.push([shP.x, shP.y, shP.z, elP.x, elP.y, elP.z, 0.040]);     // 上臂
+      list.push([elP.x, elP.y, elP.z, wrist.x, wrist.y, wrist.z, 0.032]); // 前臂
+    }
+    return list;
   }
 }

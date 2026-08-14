@@ -84,10 +84,10 @@ export const LIGHTING = [
   },
 ];
 
-// —— 布料物理与网格（A 字长裙：曳地拖尾，越过髋部防穿模） ——
+// —— 裙摆布料（A 字长裙：曳地拖尾，越过髋部防穿模，高密度网格褶皱更细腻） ——
 export const CLOTH = {
-  cols: 36,           // 裙摆圆周粒子数
-  rows: 24,           // 下垂方向粒子数
+  cols: 48,           // 裙摆圆周粒子数（更高 → 褶皱更细腻）
+  rows: 32,           // 下垂方向粒子数
   topRadius: 0.140,   // 腰围半径 (m)
   bottomRadius: 0.300,// 裙摆底边半径 (m)（A 字外扩）
   length: 0.90,       // 前摆长度（腰 → 前裙边，约至脚踝）(m)
@@ -96,6 +96,15 @@ export const CLOTH = {
   substeps: 2,
   grabRadius: 0.16,   // 鼠标抓取影响半径 (m)
   blowRadius: 0.55,   // 吹动影响半径 (m)
+};
+
+// —— 裙身（bodice）布料：胸 → 腰的贴合圆筒，上下边缘固定 ——
+export const BODICE = {
+  cols: 36,           // 胸围圆周粒子数
+  rows: 8,            // 胸 → 腰 的纵向粒子数
+  topRadius: 0.165,   // 胸围半径 (m)
+  bottomRadius: 0.125,// 腰围半径 (m)
+  length: 0.38,       // 胸 → 腰 长度 (m)
 };
 
 // —— 走秀循环 ——

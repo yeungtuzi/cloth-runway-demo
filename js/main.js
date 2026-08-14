@@ -3,7 +3,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { FABRICS, WIND_PRESETS, LIGHTING, CLOTH, WALK } from './config.js';
+import { FABRICS, WIND_PRESETS, LIGHTING, CLOTH, BODICE, WALK } from './config.js';
 import { createMaterials, makeFabric } from './materials.js';
 import { Cloth } from './cloth.js';
 import { Mannequin } from './mannequin.js';
@@ -123,21 +123,13 @@ const cloth = new Cloth(CLOTH.rows, CLOTH.cols, topCirc, CLOTH.length, true, fla
 cloth.floorY = 0.545;
 scene.add(cloth.mesh);
 
-// 连衣裙上身（贴合曲线，静态）
-const bodiceProfile = [
-  new THREE.Vector2(0.125, 1.00),
-  new THREE.Vector2(0.150, 1.12),
-  new THREE.Vector2(0.155, 1.22),
-  new THREE.Vector2(0.160, 1.29),
-  new THREE.Vector2(0.156, 1.34),
-  new THREE.Vector2(0.145, 1.40),
-];
-const bodice = new THREE.Mesh(new THREE.LatheGeometry(bodiceProfile, 28), new THREE.MeshStandardMaterial());
-bodice.castShadow = true;
-bodice.receiveShadow = true;
-mannequin.body.add(bodice);
+// 裙身（bodice）布料：胸→腰贴合圆筒，上下边缘固定
+const bodiceCirc = BODICE.topRadius * Math.PI * 2;
+const bodiceFlare = BODICE.bottomRadius / BODICE.topRadius;
+const bodiceCloth = new Cloth(BODICE.rows, BODICE.cols, bodiceCirc, BODICE.length, true, bodiceFlare, 0);
+scene.add(bodiceCloth.mesh);
 
-// 版型细节：金色领口滚边 + 吊带 + 腰部束带
+// 版型细节：金色领口滚边 + 吊带 + 腰部束带（覆盖在布料裙身上）
 const trimMat = new THREE.MeshStandardMaterial({
   color: 0xd8b06a, roughness: 0.28, metalness: 0.85, envMap: M.envMap, envMapIntensity: envIntensity,
 });
@@ -166,8 +158,8 @@ function applyFabricMaterial() {
   mat.envMapIntensity = envIntensity;
   cloth.mesh.material.dispose();
   cloth.mesh.material = mat;
-  bodice.material.dispose();
-  bodice.material = mat.clone();
+  bodiceCloth.mesh.material.dispose();
+  bodiceCloth.mesh.material = mat.clone();
 }
 applyFabricMaterial();
 
@@ -175,6 +167,12 @@ const wc = mannequin.getWaistCenter();
 cloth.initSkirt(wc, wc.y);
 cloth.setAnchors(mannequin.getWaistAnchors(CLOTH.cols));
 cloth.updateMesh();
+
+const cc = mannequin.getChestCenter();
+bodiceCloth.initSkirt(cc, cc.y);
+bodiceCloth.setAnchors(mannequin.getChestAnchors(BODICE.cols));
+bodiceCloth.setBottomAnchors(mannequin.getBodiceWaistAnchors(BODICE.cols));
+bodiceCloth.updateMesh();
 
 // ---------- 控制器 ----------
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -198,8 +196,8 @@ function setPointer(e) {
 }
 function raycastCloth() {
   raycaster.setFromCamera(pointer, camera);
-  const hits = raycaster.intersectObject(cloth.mesh, false);
-  return hits.length ? hits[0].point : null;
+  const hits = raycaster.intersectObjects([cloth.mesh, bodiceCloth.mesh], false);
+  return hits.length ? hits[0] : null; // { object, point }
 }
 function raycastPlane() {
   raycaster.setFromCamera(pointer, camera);
@@ -244,7 +242,7 @@ function setLighting(id) {
 }
 function setMode(m) {
   mode = m;
-  if (m === 'blow') { dragging = false; cloth.release(); }
+  if (m === 'blow') { dragging = false; cloth.release(); bodiceCloth.release(); }
   ui.els.interactBtns.forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
 }
 
@@ -260,33 +258,35 @@ ui.els.windAzimuth.oninput = (e) => { windAzimuth = +e.target.value; syncWindLab
 ui.els.exposure.oninput = (e) => { renderer.toneMappingExposure = +e.target.value; ui.els.exposureV.textContent = (+e.target.value).toFixed(2); };
 ui.els.shadowToggle.onchange = (e) => { renderer.shadowMap.enabled = e.target.checked; };
 
+let grabbedCloth = null;
 canvas.addEventListener('pointerdown', (e) => {
   if (mode !== 'drag') return;
   setPointer(e);
   const hit = raycastCloth();
   if (hit) {
     camera.getWorldDirection(camDir);
-    grabPlane.setFromNormalAndCoplanarPoint(camDir, hit);
-    const grabbed = cloth.grab(hit, CLOTH.grabRadius);
-    dragging = grabbed > 0;
+    grabPlane.setFromNormalAndCoplanarPoint(camDir, hit.point);
+    grabbedCloth = hit.object;
+    dragging = grabbedCloth.grab(hit.point, CLOTH.grabRadius) > 0;
   }
 });
 canvas.addEventListener('pointermove', (e) => {
   setPointer(e);
   if (mode === 'drag' && dragging) {
     const p = raycastPlane();
-    if (p) cloth.updateGrab(p);
+    if (p && grabbedCloth) grabbedCloth.updateGrab(p);
   } else if (mode === 'blow') {
     const hit = raycastCloth();
-    if (hit) cloth.setBlow({ x: hit.x, y: hit.y, z: hit.z, radius: CLOTH.blowRadius, strength: 60 });
-    else cloth.setBlow(null);
+    const b = hit ? { x: hit.point.x, y: hit.point.y, z: hit.point.z, radius: CLOTH.blowRadius, strength: 60 } : null;
+    cloth.setBlow(b);
+    bodiceCloth.setBlow(b);
   }
 });
 window.addEventListener('pointerup', () => {
-  if (dragging) { dragging = false; cloth.release(); }
+  if (dragging) { dragging = false; if (grabbedCloth) grabbedCloth.release(); grabbedCloth = null; }
 });
 canvas.addEventListener('pointerleave', () => {
-  if (mode === 'blow') cloth.setBlow(null);
+  if (mode === 'blow') { cloth.setBlow(null); bodiceCloth.setBlow(null); }
 });
 
 window.addEventListener('keydown', (e) => {
@@ -334,10 +334,18 @@ function animate() {
   // 追光对准模特
   followSpot.target.position.set(0, 1.25, mannequin.group.position.z);
 
-  // 裙摆锚点 + 碰撞体
+  // 裙摆锚点 + 碰撞体（髋/腿/手臂）
   cloth.setAnchors(mannequin.getWaistAnchors(CLOTH.cols));
   cloth.clearColliders();
   mannequin.getSkirtColliders().forEach((c) => cloth.addCapsule(...c));
+  mannequin.getArmColliders().forEach((c) => cloth.addCapsule(...c));
+
+  // 裙身锚点 + 碰撞体（胸/腰/手臂）
+  bodiceCloth.setAnchors(mannequin.getChestAnchors(BODICE.cols));
+  bodiceCloth.setBottomAnchors(mannequin.getBodiceWaistAnchors(BODICE.cols));
+  bodiceCloth.clearColliders();
+  mannequin.getTorsoColliders().forEach((c) => bodiceCloth.addCapsule(...c));
+  mannequin.getArmColliders().forEach((c) => bodiceCloth.addCapsule(...c));
 
   // 风
   time += dt;
@@ -350,15 +358,18 @@ function animate() {
   const sub = CLOTH.substeps;
   const h = dt / sub;
   for (let s = 0; s < sub; s++) {
-    cloth.step(h, {
+    const o = {
       time, windX, windZ,
       windScale: currentFabric.windScale,
       gravity: CLOTH.gravity,
       damping: currentFabric.damping,
       iterations: currentFabric.iterations,
-    });
+    };
+    cloth.step(h, o);
+    bodiceCloth.step(h, { ...o, windScale: currentFabric.windScale * 0.4 });
   }
   cloth.updateMesh();
+  bodiceCloth.updateMesh();
 
   controls.update();
   renderer.render(scene, camera);
@@ -370,7 +381,7 @@ function animate() {
     fabricZh: currentFabric.zh, fabricEn: currentFabric.en,
     wind: windStrength * gust,
     lightZh: currentLighting.zh, lightEn: currentLighting.en,
-    particles: cloth.n,
+    particles: cloth.n + bodiceCloth.n,
   });
 
   if (firstFrame) {
@@ -387,7 +398,7 @@ window.clothDemo = {
   applyWindPreset,
   toggleShadow: (b) => { renderer.shadowMap.enabled = b; ui.els.shadowToggle.checked = b; },
   getState: () => ({ playing, mode, windStrength, windGust, windAzimuth, fabric: currentFabric.id, lighting: currentLighting.id, fps }),
-  _scene: scene, _cloth: cloth, _mannequin: mannequin,
+  _scene: scene, _cloth: cloth, _bodice: bodiceCloth, _mannequin: mannequin,
 };
 
 setLighting('studio');
