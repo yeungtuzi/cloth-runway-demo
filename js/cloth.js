@@ -1,18 +1,20 @@
 // ============================================================================
 // Verlet 布料物理：粒子网格 + 距离约束(结构/剪切/弯曲) + 风 + 碰撞 + 鼠标交互
-// 支持两种形态：片状(sheet, 披风) 与 圆筒(skirt, 裙摆，横向环绕缝合)。
+// 支持片状(sheet) 与 圆筒裙摆(skirt，可 A 字外扩 flare) 两种形态。
+// 碰撞支持：球体(sphere) 与 胶囊体(capsule，用于四肢/躯干，防穿模)。
 // 使用扁平 TypedArray 避免 GC，保证 60fps。
 // ============================================================================
 import * as THREE from 'three';
 
 export class Cloth {
-  // wrap=true 时 cols 列横向环绕成圆筒（裙摆）
-  constructor(rows, cols, width, height, wrap = false) {
+  // wrap=true 时 cols 列横向环绕成圆筒；flare=底边半径/顶边半径（A 字裙，1=直筒）
+  constructor(rows, cols, width, height, wrap = false, flare = 1) {
     this.rows = rows;
     this.cols = cols;
     this.width = width;    // 片状=顶边宽；圆筒=腰围周长
     this.height = height;  // 下垂长度
     this.wrap = wrap;
+    this.flare = flare;
     this.n = rows * cols;
 
     this.pos = new Float32Array(this.n * 3);
@@ -21,11 +23,19 @@ export class Cloth {
     this.pinned = new Uint8Array(this.n);
     this.anchor = new Float32Array(this.n * 3);
 
+    // 每行半径（圆筒，用于 A 字外扩）
+    const topR = this.width / (Math.PI * 2);
+    this.radiusAtRow = new Float32Array(rows);
+    for (let r = 0; r < rows; r++) {
+      this.radiusAtRow[r] = topR * (1 + (flare - 1) * (r / Math.max(1, rows - 1)));
+    }
+
     this.conI = [];
     this.conJ = [];
     this.conRest = [];
 
-    this.colliders = [];
+    this.colliders = [];   // 球体 [x,y,z,r]
+    this.capsules = [];    // 胶囊 [x1,y1,z1,x2,y2,z2,r]
     this.grabbed = [];
     this.grabTarget = null;
     this.blow = null;
@@ -39,29 +49,34 @@ export class Cloth {
 
   _buildConstraints() {
     const { rows, cols, wrap } = this;
-    const R = wrap ? this.width / (Math.PI * 2) : 0;
-    // 环绕方向用弦长（圆柱），平铺方向用直线距离
-    const dx = wrap ? 2 * R * Math.sin(Math.PI / cols) : this.width / (cols - 1);
-    const bendH = wrap ? 2 * R * Math.sin(2 * Math.PI / cols) : dx * 2;
     const dy = this.height / (rows - 1);
     const add = (i, j, rest) => { this.conI.push(i); this.conJ.push(j); this.conRest.push(rest); };
     const c1 = (c) => (c + 1) % cols;
     const c2 = (c) => (c + 2) % cols;
+    const chord = (r, steps) => 2 * this.radiusAtRow[r] * Math.sin((steps * Math.PI) / cols);
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
         const i = this.idx(r, c);
         const hasH = wrap || c + 1 < cols;
-        // 结构（横向环绕 + 纵向）
-        if (hasH) add(i, this.idx(r, c1(c)), dx);
+        // 结构
+        if (hasH) {
+          const dx = wrap ? chord(r, 1) : this.width / (cols - 1);
+          add(i, this.idx(r, c1(c)), dx);
+        }
         if (r + 1 < rows) add(i, this.idx(r + 1, c), dy);
         // 剪切
         if (hasH && r + 1 < rows) {
-          add(i, this.idx(r + 1, c1(c)), Math.hypot(dx, dy));
-          add(this.idx(r, c1(c)), this.idx(r + 1, c), Math.hypot(dx, dy));
+          const ch = wrap ? (chord(r, 1) + chord(r + 1, 1)) / 2 : this.width / (cols - 1);
+          const d = Math.hypot(ch, dy);
+          add(i, this.idx(r + 1, c1(c)), d);
+          add(this.idx(r, c1(c)), this.idx(r + 1, c), d);
         }
         // 弯曲
-        if (wrap || c + 2 < cols) add(i, this.idx(r, c2(c)), bendH);
+        if (wrap || c + 2 < cols) {
+          const bh = wrap ? chord(r, 2) : (this.width / (cols - 1)) * 2;
+          add(i, this.idx(r, c2(c)), bh);
+        }
         if (r + 2 < rows) add(i, this.idx(r + 2, c), dy * 2);
       }
     }
@@ -100,7 +115,7 @@ export class Cloth {
     this._initialized = false;
   }
 
-  // —— 片状初始化（披风）：顶边锚点 + 垂直下垂 ——
+  // —— 片状初始化 ——
   initSheet(points) {
     const dy = this.height / (this.rows - 1);
     for (let r = 0; r < this.rows; r++) {
@@ -116,17 +131,17 @@ export class Cloth {
     this._initialized = true;
   }
 
-  // —— 圆筒初始化（裙摆）：围绕腰部一圈，向下垂 ——
+  // —— 圆筒裙摆初始化（A 字外扩） ——
   initSkirt(center, topY) {
-    const radius = this.width / (Math.PI * 2);
     const dy = this.height / (this.rows - 1);
     for (let r = 0; r < this.rows; r++) {
+      const rad = this.radiusAtRow[r];
       for (let c = 0; c < this.cols; c++) {
         const i = this.idx(r, c);
         const a = (c / this.cols) * Math.PI * 2;
-        const x = center.x + radius * Math.cos(a);
+        const x = center.x + rad * Math.cos(a);
         const y = topY - r * dy;
-        const z = center.z + radius * Math.sin(a);
+        const z = center.z + rad * Math.sin(a);
         this.pos[i * 3] = x; this.prev[i * 3] = x;
         this.pos[i * 3 + 1] = y; this.prev[i * 3 + 1] = y;
         this.pos[i * 3 + 2] = z; this.prev[i * 3 + 2] = z;
@@ -135,7 +150,7 @@ export class Cloth {
     this._initialized = true;
   }
 
-  // 设置顶边锚点（世界坐标，cols 个点），并将其标记为固定
+  // 设置顶边锚点（世界坐标，cols 个点）
   setAnchors(points) {
     for (let c = 0; c < this.cols; c++) {
       const i = this.idx(0, c);
@@ -149,9 +164,9 @@ export class Cloth {
   }
 
   addCollider(cx, cy, cz, r) { this.colliders.push([cx, cy, cz, r]); }
-  clearColliders() { this.colliders.length = 0; }
+  addCapsule(x1, y1, z1, x2, y2, z2, r) { this.capsules.push([x1, y1, z1, x2, y2, z2, r]); }
+  clearColliders() { this.colliders.length = 0; this.capsules.length = 0; }
 
-  // 鼠标抓取
   grab(worldPoint, radius) {
     this.grabbed.length = 0;
     this.grabTarget = worldPoint.clone();
@@ -193,9 +208,7 @@ export class Cloth {
                  + Math.cos(pz * 1.9 - time * 2.3) * 0.4
                  + Math.sin(py * 1.7 + time * 1.4) * 0.2;
       const wf = windScale * (1 + turb);
-      let ax = windX * wf;
-      let ay = -gravity;
-      let az = windZ * wf;
+      let ax = windX * wf, ay = -gravity, az = windZ * wf;
 
       if (this.blow) {
         const b = this.blow;
@@ -221,6 +234,7 @@ export class Cloth {
       prev[i3] = pos[i3]; prev[i3 + 1] = pos[i3 + 1]; prev[i3 + 2] = pos[i3 + 2];
     }
 
+    // —— 距离约束 ——
     const ci = this.conI, cj = this.conJ, cr = this.conRest;
     for (let it = 0; it < iterations; it++) {
       for (let k = 0; k < ci.length; k++) {
@@ -239,7 +253,7 @@ export class Cloth {
       }
     }
 
-    // 碰撞（球体）
+    // —— 碰撞（球体） ——
     for (let k = 0; k < this.colliders.length; k++) {
       const col = this.colliders[k];
       const cx = col[0], cy = col[1], cz = col[2], cr = col[3], cr2 = cr * cr;
@@ -250,6 +264,34 @@ export class Cloth {
         const d2 = dx * dx + dy * dy + dz * dz;
         if (d2 < cr2) {
           const d = Math.sqrt(d2) || 1e-6;
+          const push = cr - d;
+          pos[i3] += (dx / d) * push;
+          pos[i3 + 1] += (dy / d) * push;
+          pos[i3 + 2] += (dz / d) * push;
+        }
+      }
+    }
+
+    // —— 碰撞（胶囊体：线段 + 半径） ——
+    for (let k = 0; k < this.capsules.length; k++) {
+      const cp = this.capsules[k];
+      const ax = cp[0], ay = cp[1], az = cp[2];
+      const bx = cp[3], by = cp[4], bz = cp[5];
+      const cr = cp[6], cr2 = cr * cr;
+      const abx = bx - ax, aby = by - ay, abz = bz - az;
+      const ab2 = abx * abx + aby * aby + abz * abz || 1e-9;
+      for (let i = 0; i < this.n; i++) {
+        if (pin[i]) continue;
+        const i3 = i * 3;
+        const px = pos[i3], py = pos[i3 + 1], pz = pos[i3 + 2];
+        let t = ((px - ax) * abx + (py - ay) * aby + (pz - az) * abz) / ab2;
+        t = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const cx = ax + abx * t, cy = ay + aby * t, cz = az + abz * t;
+        let dx = px - cx, dy = py - cy, dz = pz - cz;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < cr2) {
+          let d = Math.sqrt(d2);
+          if (d < 1e-6) { dx = 0; dy = 1; dz = 0; d = 1; } // 退化：沿 +Y 推出
           const push = cr - d;
           pos[i3] += (dx / d) * push;
           pos[i3 + 1] += (dy / d) * push;

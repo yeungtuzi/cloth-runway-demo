@@ -183,17 +183,27 @@ export class Mannequin {
     return new THREE.Vector3(0, 1.02, 0).applyMatrix4(this.body.matrixWorld);
   }
 
-  // 裙摆碰撞体：髋 + 大腿 + 膝（跟随腿部摆动）
+  // 胶囊体（线段端点均在世界坐标）
+  _capsule(x1, y1, z1, x2, y2, z2, r) {
+    this.group.updateMatrixWorld(true);
+    const a = new THREE.Vector3(x1, y1, z1).applyMatrix4(this.body.matrixWorld);
+    const b = new THREE.Vector3(x2, y2, z2).applyMatrix4(this.body.matrixWorld);
+    return [a.x, a.y, a.z, b.x, b.y, b.z, r];
+  }
+
+  // 裙摆碰撞体（胶囊：髋/下腹 + 大腿 + 小腿，跟随腿部摆动，防穿模）
   getSkirtColliders() {
     this.group.updateMatrixWorld(true);
-    const list = [this._worldSphere(0, 0.95, 0, 0.135)];
+    const list = [];
+    list.push(this._capsule(0, 1.00, 0, 0, 0.80, 0, 0.150)); // 髋/下腹
     for (const side of ['left', 'right']) {
       const hip = this.joints[side + 'Hip'];
-      const thigh = new THREE.Vector3(0, -0.17, 0).applyMatrix4(hip.matrixWorld);
-      list.push([thigh.x, thigh.y, thigh.z, 0.082]);
       const knee = this.joints[side + 'Knee'];
-      const kneeP = new THREE.Vector3(0, -0.01, 0).applyMatrix4(knee.matrixWorld);
-      list.push([kneeP.x, kneeP.y, kneeP.z, 0.060]);
+      const hipP = new THREE.Vector3(0, 0, 0).applyMatrix4(hip.matrixWorld);
+      const kneeP = new THREE.Vector3(0, 0, 0).applyMatrix4(knee.matrixWorld);
+      const ankle = new THREE.Vector3(0, -0.38, 0).applyMatrix4(knee.matrixWorld);
+      list.push([hipP.x, hipP.y, hipP.z, kneeP.x, kneeP.y, kneeP.z, 0.072]);   // 大腿
+      list.push([kneeP.x, kneeP.y, kneeP.z, ankle.x, ankle.y, ankle.z, 0.050]); // 小腿
     }
     return list;
   }

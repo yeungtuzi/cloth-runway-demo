@@ -117,8 +117,9 @@ mannequin.group.position.y = 0.5;
 scene.add(mannequin.group);
 
 // 裙摆布料（圆筒环绕，顶边锚定腰线）
-const circumference = CLOTH.waistRadius * Math.PI * 2;
-const cloth = new Cloth(CLOTH.rows, CLOTH.cols, circumference, CLOTH.length, true);
+const topCirc = CLOTH.topRadius * Math.PI * 2;
+const flare = CLOTH.bottomRadius / CLOTH.topRadius;
+const cloth = new Cloth(CLOTH.rows, CLOTH.cols, topCirc, CLOTH.length, true, flare);
 cloth.floorY = 0.52;
 scene.add(cloth.mesh);
 
@@ -127,8 +128,8 @@ const bodiceProfile = [
   new THREE.Vector2(0.125, 1.00),
   new THREE.Vector2(0.150, 1.12),
   new THREE.Vector2(0.155, 1.22),
-  new THREE.Vector2(0.170, 1.29),
-  new THREE.Vector2(0.165, 1.34),
+  new THREE.Vector2(0.160, 1.29),
+  new THREE.Vector2(0.156, 1.34),
   new THREE.Vector2(0.145, 1.40),
 ];
 const bodice = new THREE.Mesh(new THREE.LatheGeometry(bodiceProfile, 28), new THREE.MeshStandardMaterial());
@@ -313,7 +314,7 @@ function animate() {
   // 裙摆锚点 + 碰撞体
   cloth.setAnchors(mannequin.getWaistAnchors(CLOTH.cols));
   cloth.clearColliders();
-  mannequin.getSkirtColliders().forEach(([x, y, z, r]) => cloth.addCollider(x, y, z, r));
+  mannequin.getSkirtColliders().forEach((c) => cloth.addCapsule(...c));
 
   // 风
   time += dt;

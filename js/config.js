@@ -84,16 +84,17 @@ export const LIGHTING = [
   },
 ];
 
-// —— 布料物理与网格（裙摆：圆筒环绕） ——
+// —— 布料物理与网格（裙摆：A 字圆筒环绕，越过髋部防穿模） ——
 export const CLOTH = {
-  cols: 32,          // 裙摆圆周粒子数
-  rows: 16,          // 下垂方向粒子数
-  waistRadius: 0.140,// 腰围半径 (m)
-  length: 0.46,      // 裙摆长度（腰 → 裙边）(m)
+  cols: 32,           // 裙摆圆周粒子数
+  rows: 16,           // 下垂方向粒子数
+  topRadius: 0.140,   // 腰围半径 (m)
+  bottomRadius: 0.225,// 裙摆底边半径 (m)（A 字外扩）
+  length: 0.46,       // 裙摆长度（腰 → 裙边）(m)
   gravity: 9.8,
   substeps: 2,
-  grabRadius: 0.16,  // 鼠标抓取影响半径 (m)
-  blowRadius: 0.55,  // 吹动影响半径 (m)
+  grabRadius: 0.16,   // 鼠标抓取影响半径 (m)
+  blowRadius: 0.55,   // 吹动影响半径 (m)
 };
 
 // —— 走秀循环 ——
