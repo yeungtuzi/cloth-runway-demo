@@ -20,7 +20,7 @@ export function initUI() {
   const windWrap = $('wind-presets');
   WIND_PRESETS.forEach((w, i) => {
     const b = document.createElement('button');
-    b.className = 'btn' + (i === 1 ? ' active' : '');
+    b.className = 'btn' + (i === 0 ? ' active' : '');
     b.dataset.wind = w.id;
     b.textContent = w.zh;
     b.title = w.zh + ' ' + w.en;

@@ -84,13 +84,14 @@ export const LIGHTING = [
   },
 ];
 
-// —— 布料物理与网格（裙摆：A 字圆筒环绕，越过髋部防穿模） ——
+// —— 布料物理与网格（A 字长裙：曳地拖尾，越过髋部防穿模） ——
 export const CLOTH = {
-  cols: 32,           // 裙摆圆周粒子数
-  rows: 16,           // 下垂方向粒子数
+  cols: 36,           // 裙摆圆周粒子数
+  rows: 24,           // 下垂方向粒子数
   topRadius: 0.140,   // 腰围半径 (m)
-  bottomRadius: 0.225,// 裙摆底边半径 (m)（A 字外扩）
-  length: 0.46,       // 裙摆长度（腰 → 裙边）(m)
+  bottomRadius: 0.300,// 裙摆底边半径 (m)（A 字外扩）
+  length: 0.90,       // 前摆长度（腰 → 前裙边，约至脚踝）(m)
+  train: 0.38,        // 拖尾量（后摆更长，曳地拖尾）(m 比例)
   gravity: 9.8,
   substeps: 2,
   grabRadius: 0.16,   // 鼠标抓取影响半径 (m)

@@ -8,13 +8,15 @@ import * as THREE from 'three';
 
 export class Cloth {
   // wrap=true 时 cols 列横向环绕成圆筒；flare=底边半径/顶边半径（A 字裙，1=直筒）
-  constructor(rows, cols, width, height, wrap = false, flare = 1) {
+  // train=拖尾量（0~1）：后摆比前摆长，长裙曳地
+  constructor(rows, cols, width, height, wrap = false, flare = 1, train = 0) {
     this.rows = rows;
     this.cols = cols;
     this.width = width;    // 片状=顶边宽；圆筒=腰围周长
-    this.height = height;  // 下垂长度
+    this.height = height;  // 前摆（最短处）下垂长度
     this.wrap = wrap;
     this.flare = flare;
+    this.train = train;
     this.n = rows * cols;
 
     this.pos = new Float32Array(this.n * 3);
@@ -28,6 +30,15 @@ export class Cloth {
     this.radiusAtRow = new Float32Array(rows);
     for (let r = 0; r < rows; r++) {
       this.radiusAtRow[r] = topR * (1 + (flare - 1) * (r / Math.max(1, rows - 1)));
+    }
+    // 每列裙长（曳地拖尾：前短后长）。a=π/2 为前(+Z)，a=3π/2 为后(-Z)
+    this.hemLen = new Float32Array(cols);
+    this.hemStep = new Float32Array(cols);
+    for (let c = 0; c < cols; c++) {
+      const a = (c / cols) * Math.PI * 2;
+      const profile = (1 - Math.sin(a)) / 2;
+      this.hemLen[c] = height * (1 + train * profile);
+      this.hemStep[c] = this.hemLen[c] / Math.max(1, rows - 1);
     }
 
     this.conI = [];
@@ -49,7 +60,6 @@ export class Cloth {
 
   _buildConstraints() {
     const { rows, cols, wrap } = this;
-    const dy = this.height / (rows - 1);
     const add = (i, j, rest) => { this.conI.push(i); this.conJ.push(j); this.conRest.push(rest); };
     const c1 = (c) => (c + 1) % cols;
     const c2 = (c) => (c + 2) % cols;
@@ -59,6 +69,7 @@ export class Cloth {
       for (let c = 0; c < cols; c++) {
         const i = this.idx(r, c);
         const hasH = wrap || c + 1 < cols;
+        const dy = this.hemStep[c];
         // 结构
         if (hasH) {
           const dx = wrap ? chord(r, 1) : this.width / (cols - 1);
@@ -68,7 +79,8 @@ export class Cloth {
         // 剪切
         if (hasH && r + 1 < rows) {
           const ch = wrap ? (chord(r, 1) + chord(r + 1, 1)) / 2 : this.width / (cols - 1);
-          const d = Math.hypot(ch, dy);
+          const dyA = (this.hemStep[c] + this.hemStep[c1(c)]) / 2;
+          const d = Math.hypot(ch, dyA);
           add(i, this.idx(r + 1, c1(c)), d);
           add(this.idx(r, c1(c)), this.idx(r + 1, c), d);
         }
@@ -133,14 +145,13 @@ export class Cloth {
 
   // —— 圆筒裙摆初始化（A 字外扩） ——
   initSkirt(center, topY) {
-    const dy = this.height / (this.rows - 1);
     for (let r = 0; r < this.rows; r++) {
       const rad = this.radiusAtRow[r];
       for (let c = 0; c < this.cols; c++) {
         const i = this.idx(r, c);
         const a = (c / this.cols) * Math.PI * 2;
         const x = center.x + rad * Math.cos(a);
-        const y = topY - r * dy;
+        const y = topY - r * this.hemStep[c];
         const z = center.z + rad * Math.sin(a);
         this.pos[i * 3] = x; this.prev[i * 3] = x;
         this.pos[i * 3 + 1] = y; this.prev[i * 3 + 1] = y;

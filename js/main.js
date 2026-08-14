@@ -119,8 +119,8 @@ scene.add(mannequin.group);
 // 裙摆布料（圆筒环绕，顶边锚定腰线）
 const topCirc = CLOTH.topRadius * Math.PI * 2;
 const flare = CLOTH.bottomRadius / CLOTH.topRadius;
-const cloth = new Cloth(CLOTH.rows, CLOTH.cols, topCirc, CLOTH.length, true, flare);
-cloth.floorY = 0.52;
+const cloth = new Cloth(CLOTH.rows, CLOTH.cols, topCirc, CLOTH.length, true, flare, CLOTH.train);
+cloth.floorY = 0.545;
 scene.add(cloth.mesh);
 
 // 连衣裙上身（贴合曲线，静态）
@@ -136,6 +136,29 @@ const bodice = new THREE.Mesh(new THREE.LatheGeometry(bodiceProfile, 28), new TH
 bodice.castShadow = true;
 bodice.receiveShadow = true;
 mannequin.body.add(bodice);
+
+// 版型细节：金色领口滚边 + 吊带 + 腰部束带
+const trimMat = new THREE.MeshStandardMaterial({
+  color: 0xd8b06a, roughness: 0.28, metalness: 0.85, envMap: M.envMap, envMapIntensity: envIntensity,
+});
+const neckline = new THREE.Mesh(new THREE.TorusGeometry(0.147, 0.012, 12, 40), trimMat);
+neckline.rotation.x = Math.PI / 2;
+neckline.position.y = 1.395;
+neckline.castShadow = neckline.receiveShadow = true;
+mannequin.body.add(neckline);
+
+const waistband = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.132, 0.055, 32), trimMat);
+waistband.position.y = 1.005;
+waistband.castShadow = waistband.receiveShadow = true;
+mannequin.body.add(waistband);
+
+for (const sx of [-0.12, 0.12]) {
+  const strap = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.055, 0.016), trimMat);
+  strap.position.set(sx, 1.415, 0.05);
+  strap.rotation.x = -0.35;
+  strap.castShadow = strap.receiveShadow = true;
+  mannequin.body.add(strap);
+}
 
 let currentFabric = FABRICS[0];
 function applyFabricMaterial() {
@@ -188,7 +211,7 @@ function raycastPlane() {
 const ui = initUI();
 let playing = true;
 let mode = 'drag';
-let windStrength = 0.5, windGust = 0.2, windAzimuth = 40;
+let windStrength = 0, windGust = 0, windAzimuth = 40;
 let currentLighting = LIGHTING[0];
 let dragging = false;
 let walkT = 0, walkPhase = 0, walkingBlend = 0;
